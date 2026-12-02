@@ -59,7 +59,8 @@ export function createDocumentsService(repo: DocumentsRepository, storage: FileS
       if (!input.ok) throw new ServiceError(input.error, 400);
 
       const now = new Date();
-      const contentType = file.type || "application/octet-stream";
+      // El tipo lo declara el cliente: solo se acepta si tiene forma "tipo/subtipo".
+      const contentType = /^[\w.+-]+\/[\w.+-]+$/.test(file.type) ? file.type.toLowerCase() : "application/octet-stream";
       const s3Key = buildS3Key(file.name, now);
 
       await storage.put(s3Key, await file.bytes(), contentType);
@@ -77,7 +78,9 @@ export function createDocumentsService(repo: DocumentsRepository, storage: FileS
         return toDTO(record);
       } catch (error) {
         // Si MongoDB falla, se borra el objeto ya subido para no dejar ficheros sin metadatos.
-        await storage.remove(s3Key).catch(() => undefined);
+        await storage
+          .remove(s3Key)
+          .catch((cleanupError: unknown) => console.error(`[upload] objeto huérfano en S3: ${s3Key}`, cleanupError));
         throw error;
       }
     },
@@ -93,6 +96,7 @@ export function createDocumentsService(repo: DocumentsRepository, storage: FileS
     async remove(id: string): Promise<void> {
       const doc = await getRecord(id);
       // Primero el fichero: si S3 falla, los metadatos siguen ahí y el usuario puede reintentar.
+      // Si falla MongoDB después, reintentar también funciona: DeleteObject no falla si la clave ya no existe.
       await storage.remove(doc.s3Key);
       await repo.remove(id);
     },
