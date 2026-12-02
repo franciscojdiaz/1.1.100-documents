@@ -149,15 +149,16 @@ describe("upload", () => {
   it.each([
     ["sin fichero", null, "Selecciona un fichero para subir."],
     ["fichero vacío", fakeFile("vacio.txt", ""), "El fichero está vacío."],
-    [
-      "fichero demasiado grande",
-      { ...fakeFile("enorme.iso", "x"), size: LIMITS.maxFileBytes + 1 },
-      /supera el tamaño máximo/,
-    ],
   ])("devuelve 400 si el fichero no es válido (%s) sin tocar el almacenamiento", async (_case, file, message) => {
     await expectServiceError(service.upload({ file, fields: validFields }), 400, message);
     expect(storage.put).not.toHaveBeenCalled();
     expect(repo.insert).not.toHaveBeenCalled();
+  });
+
+  it("devuelve 413 si el fichero supera el tamaño máximo, sin tocar el almacenamiento", async () => {
+    const file = { ...fakeFile("enorme.iso", "x"), size: LIMITS.maxFileBytes + 1 };
+    await expectServiceError(service.upload({ file, fields: validFields }), 413, /supera el tamaño máximo/);
+    expect(storage.put).not.toHaveBeenCalled();
   });
 
   it("devuelve 400 si los campos no son válidos y no sube el fichero", async () => {

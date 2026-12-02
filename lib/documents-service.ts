@@ -4,7 +4,7 @@ import type { FileStorage } from "./storage";
 import { toDTO } from "./serialize";
 import { categorize } from "./categories";
 import { ServiceError } from "./errors";
-import { sanitizeFileName, validateDocumentInput, validateFile } from "./validation";
+import { LIMITS, sanitizeFileName, validateDocumentInput, validateFile } from "./validation";
 import type { DocumentDTO, DocumentFilters, TagCount } from "./types";
 
 export { ServiceError };
@@ -47,7 +47,11 @@ export function createDocumentsService(repo: DocumentsRepository, storage: FileS
 
     async upload({ file, fields }: UploadRequest): Promise<DocumentDTO> {
       const fileCheck = validateFile(file);
-      if (!fileCheck.ok || !file) throw new ServiceError(fileCheck.ok ? "Fichero no válido." : fileCheck.error, 400);
+      if (!fileCheck.ok || !file) {
+        // Demasiado grande → 413 (igual que el corte por Content-Length de la ruta); el resto de fallos → 400.
+        const status = file && file.size > LIMITS.maxFileBytes ? 413 : 400;
+        throw new ServiceError(fileCheck.ok ? "Fichero no válido." : fileCheck.error, status);
+      }
       const input = validateDocumentInput(fields);
       if (!input.ok) throw new ServiceError(input.error, 400);
 
