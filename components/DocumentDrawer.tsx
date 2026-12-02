@@ -1,26 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { Download, Eye, Pencil, Trash2, X } from "lucide-react";
 import { useDocuments } from "@/context/DocumentsContext";
+import { useToasts } from "@/context/ToastContext";
 import { apiClient } from "@/lib/api-client";
-import { CATEGORY_INFO } from "@/lib/categories";
-import { formatDateTime } from "@/lib/format";
-import { formatBytes, isSafeInlineType, LIMITS, validateDocumentInput } from "@/lib/validation";
+import { CATEGORY_INFO, isSafeInlineType } from "@/lib/categories";
+import { formatBytes, formatDateTime } from "@/lib/format";
+import { LIMITS, validateDocumentInput } from "@/lib/validation";
 import type { DocumentDTO, MetadataEntry } from "@/lib/types";
 import { FileTile } from "./FileTile";
 import { MetadataEditor } from "./MetadataEditor";
 import { TagInput } from "./TagInput";
+import { Toaster } from "./Toaster";
 
 const inputClass =
   "w-full rounded-lg border border-line-strong bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 const secondaryButton =
-  "inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium hover:border-ink";
+  "inline-flex h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium hover:border-ink disabled:opacity-60";
+
+const DISCARD_MESSAGE = "Hay cambios sin guardar. ¿Quieres descartarlos?";
 
 /** Panel lateral con el detalle del documento seleccionado: descarga, vista previa, edición y borrado. */
 export function DocumentDrawer() {
   const { selected, select } = useDocuments();
   const dialog = useRef<HTMLDialogElement>(null);
+  // Lo actualiza el formulario de edición; evita cerrar el panel y perder cambios sin preguntar.
+  const dirtyRef = useRef(false);
 
   useEffect(() => {
     const el = dialog.current;
@@ -29,21 +35,43 @@ export function DocumentDrawer() {
     if (!selected && el.open) el.close();
   }, [selected]);
 
+  function requestClose() {
+    if (dirtyRef.current && !window.confirm(DISCARD_MESSAGE)) return;
+    dirtyRef.current = false;
+    select(null);
+  }
+
   return (
     <dialog
       ref={dialog}
+      onCancel={(e) => {
+        // Escape: se gestiona a mano para poder avisar de los cambios sin guardar.
+        e.preventDefault();
+        requestClose();
+      }}
       onClose={() => select(null)}
-      onClick={(e) => e.target === e.currentTarget && select(null)}
+      onClick={(e) => e.target === e.currentTarget && requestClose()}
       aria-labelledby="drawer-title"
       className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-xl bg-transparent p-0 text-ink"
     >
-      {selected && <DrawerBody key={selected.id} doc={selected} onClose={() => select(null)} />}
+      {selected && <DrawerBody key={selected.id} doc={selected} dirtyRef={dirtyRef} onClose={requestClose} />}
+      {selected && <Toaster inDrawer />}
     </dialog>
   );
 }
 
-function DrawerBody({ doc, onClose }: { doc: DocumentDTO; onClose(): void }) {
-  const [mode, setMode] = useState<"view" | "edit" | "confirm-delete">("view");
+type Mode = "view" | "edit" | "confirm-delete";
+
+function DrawerBody({ doc, dirtyRef, onClose }: { doc: DocumentDTO; dirtyRef: RefObject<boolean>; onClose(): void }) {
+  const [mode, setMode] = useState<Mode>("view");
+  const editButton = useRef<HTMLButtonElement>(null);
+
+  // Al volver de la edición, el foco regresa al botón "Editar" en lugar de perderse.
+  function backToView() {
+    dirtyRef.current = false;
+    setMode("view");
+    requestAnimationFrame(() => editButton.current?.focus());
+  }
 
   return (
     <div className="flex h-full animate-slide-in flex-col overflow-y-auto border-l border-line bg-surface shadow-2xl shadow-ink/20">
@@ -57,15 +85,20 @@ function DrawerBody({ doc, onClose }: { doc: DocumentDTO; onClose(): void }) {
             {doc.fileName}
           </p>
         </div>
-        <button type="button" onClick={onClose} className="-mr-2 -mt-1 grid size-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-paper hover:text-ink" aria-label="Cerrar detalle">
+        <button
+          type="button"
+          onClick={onClose}
+          className="-mr-2 -mt-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-paper hover:text-ink"
+          aria-label="Cerrar detalle"
+        >
           <X className="size-5" aria-hidden />
         </button>
       </header>
 
       {mode === "edit" ? (
-        <EditForm doc={doc} onDone={() => setMode("view")} />
+        <EditForm doc={doc} dirtyRef={dirtyRef} onDone={backToView} />
       ) : (
-        <DetailView doc={doc} confirming={mode === "confirm-delete"} onMode={setMode} />
+        <DetailView doc={doc} confirming={mode === "confirm-delete"} onMode={setMode} editButton={editButton} />
       )}
     </div>
   );
@@ -75,30 +108,44 @@ function DetailView({
   doc,
   confirming,
   onMode,
+  editButton,
 }: {
   doc: DocumentDTO;
   confirming: boolean;
-  onMode(mode: "view" | "edit" | "confirm-delete"): void;
+  onMode(mode: Mode): void;
+  editButton: RefObject<HTMLButtonElement | null>;
 }) {
-  const { remove, notify } = useDocuments();
+  const { remove } = useDocuments();
+  const { notify } = useToasts();
   const [deleting, setDeleting] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+
+  function cancelDelete() {
+    onMode("view");
+    requestAnimationFrame(() => deleteButton.current?.focus());
+  }
 
   async function onDelete() {
     setDeleting(true);
     try {
       await remove(doc.id);
       notify("success", `«${doc.title}» se ha eliminado.`);
+      // La fila ya no existe: el foco se lleva al encabezado del listado.
+      requestAnimationFrame(() => document.getElementById("library-heading")?.focus());
     } catch (err) {
       notify("error", (err as Error).message);
       setDeleting(false);
-      onMode("view");
+      cancelDelete();
     }
   }
 
   return (
     <div className="flex-1 space-y-7 p-5 sm:p-6">
       <div className="flex flex-wrap gap-2">
-        <a href={apiClient.downloadUrl(doc.id)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-strong">
+        <a
+          href={apiClient.downloadUrl(doc.id)}
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-strong"
+        >
           <Download className="size-4" aria-hidden />
           Descargar
         </a>
@@ -108,14 +155,16 @@ function DetailView({
             Abrir en otra pestaña
           </a>
         )}
-        <button type="button" onClick={() => onMode("edit")} className={secondaryButton}>
+        <button ref={editButton} type="button" onClick={() => onMode("edit")} disabled={deleting} className={secondaryButton}>
           <Pencil className="size-4" aria-hidden />
           Editar
         </button>
         <button
+          ref={deleteButton}
           type="button"
           onClick={() => onMode("confirm-delete")}
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-danger hover:bg-danger-soft"
+          disabled={deleting}
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-danger hover:bg-danger-soft disabled:opacity-60"
         >
           <Trash2 className="size-4" aria-hidden />
           Eliminar
@@ -123,21 +172,20 @@ function DetailView({
       </div>
 
       {confirming && (
-        <div role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="rounded-xl border border-danger/30 bg-danger-soft p-4">
+        <div
+          role="alertdialog"
+          aria-labelledby="confirm-title"
+          aria-describedby="confirm-desc"
+          className="rounded-xl border border-danger/30 bg-danger-soft p-4"
+        >
           <p id="confirm-title" className="font-semibold text-danger">
             ¿Eliminar este documento?
           </p>
           <p id="confirm-desc" className="mt-1 text-sm">
-            Se borrará el fichero de RustFS y sus etiquetas y metadatos de MongoDB. No se puede deshacer.
+            Se eliminarán el fichero, sus etiquetas y sus metadatos. Esta acción no se puede deshacer.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              autoFocus
-              onClick={() => onMode("view")}
-              disabled={deleting}
-              className={secondaryButton}
-            >
+            <button type="button" autoFocus onClick={cancelDelete} disabled={deleting} className={secondaryButton}>
               Conservar
             </button>
             <button
@@ -216,8 +264,9 @@ function DetailView({
   );
 }
 
-function EditForm({ doc, onDone }: { doc: DocumentDTO; onDone(): void }) {
-  const { update, notify, tags: tagCounts } = useDocuments();
+function EditForm({ doc, dirtyRef, onDone }: { doc: DocumentDTO; dirtyRef: RefObject<boolean>; onDone(): void }) {
+  const { update, tags: tagCounts } = useDocuments();
+  const { notify } = useToasts();
   const [title, setTitle] = useState(doc.title);
   const [description, setDescription] = useState(doc.description);
   const [tags, setTags] = useState(doc.tags);
@@ -225,11 +274,25 @@ function EditForm({ doc, onDone }: { doc: DocumentDTO; onDone(): void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    dirtyRef.current =
+      title !== doc.title ||
+      description !== doc.description ||
+      JSON.stringify(tags) !== JSON.stringify(doc.tags) ||
+      JSON.stringify(metadata) !== JSON.stringify(doc.metadata);
+  }, [title, description, tags, metadata, doc, dirtyRef]);
+
+  function cancel() {
+    if (dirtyRef.current && !window.confirm(DISCARD_MESSAGE)) return;
+    onDone();
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const input = validateDocumentInput({ title, description, tags, metadata });
     if (!input.ok) {
       setError(input.error);
+      if (input.error.startsWith("El título")) document.getElementById("edit-title")?.focus();
       return;
     }
     setSaving(true);
@@ -244,44 +307,60 @@ function EditForm({ doc, onDone }: { doc: DocumentDTO; onDone(): void }) {
     }
   }
 
+  const titleInvalid = Boolean(error?.startsWith("El título"));
+
   return (
-    <form onSubmit={onSubmit} className="flex-1 space-y-5 p-5 sm:p-6" noValidate>
-      <div>
-        <label htmlFor="edit-title" className="mb-1.5 block text-sm font-medium">
-          Título
-        </label>
-        <input id="edit-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={LIMITS.titleMax} className={`${inputClass} h-11`} />
-      </div>
-      <div>
-        <label htmlFor="edit-description" className="mb-1.5 block text-sm font-medium">
-          Descripción
-        </label>
-        <textarea
-          id="edit-description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          maxLength={LIMITS.descriptionMax}
-          rows={4}
-          className={`${inputClass} resize-y py-2`}
-        />
-      </div>
-      <TagInput value={tags} onChange={setTags} suggestions={tagCounts.map((t) => t.tag)} />
-      <MetadataEditor value={metadata} onChange={setMetadata} />
+    <form onSubmit={onSubmit} className="flex-1 p-5 sm:p-6" noValidate>
+      <fieldset disabled={saving} className="space-y-5">
+        <div>
+          <label htmlFor="edit-title" className="mb-1.5 block text-sm font-medium">
+            Título
+          </label>
+          <input
+            id="edit-title"
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={LIMITS.titleMax}
+            aria-invalid={titleInvalid || undefined}
+            aria-describedby={titleInvalid ? "edit-error" : undefined}
+            className={`${inputClass} h-11 ${titleInvalid ? "border-danger" : ""}`}
+          />
+        </div>
+        <div>
+          <label htmlFor="edit-description" className="mb-1.5 block text-sm font-medium">
+            Descripción
+          </label>
+          <textarea
+            id="edit-description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={LIMITS.descriptionMax}
+            rows={4}
+            className={`${inputClass} resize-y py-2`}
+          />
+        </div>
+        <TagInput value={tags} onChange={setTags} suggestions={tagCounts.map((t) => t.tag)} />
+        <MetadataEditor value={metadata} onChange={setMetadata} />
 
-      {error && (
-        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
+        {error && (
+          <p id="edit-error" role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
 
-      <div className="flex gap-2">
-        <button type="submit" disabled={saving} className="inline-flex h-11 items-center rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-strong disabled:opacity-70">
-          {saving ? "Guardando…" : "Guardar cambios"}
-        </button>
-        <button type="button" onClick={onDone} disabled={saving} className={`${secondaryButton} h-11`}>
-          Cancelar
-        </button>
-      </div>
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            className="inline-flex h-11 items-center rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-strong disabled:opacity-70"
+          >
+            {saving ? "Guardando…" : "Guardar cambios"}
+          </button>
+          <button type="button" onClick={cancel} className={`${secondaryButton} h-11`}>
+            Cancelar
+          </button>
+        </div>
+      </fieldset>
     </form>
   );
 }

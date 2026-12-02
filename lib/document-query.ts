@@ -1,17 +1,14 @@
 import type { Filter } from "mongodb";
-import { escapeRegex } from "./validation";
-import type { DocumentFilters, DocumentRecord, FileCategory } from "./types";
-
-const CATEGORIES: readonly FileCategory[] = [
-  "pdf", "image", "video", "audio", "text", "spreadsheet", "presentation", "archive", "other",
-];
+import { normalizeTags } from "./validation";
+import { FILE_CATEGORIES, type DocumentFilters, type DocumentRecord } from "./types";
 
 /** Lee los filtros del listado desde la query string (`?q=...&tag=a&tag=b&category=pdf`). */
 export function parseFilters(params: URLSearchParams): DocumentFilters {
   const q = params.get("q")?.trim() || undefined;
-  const tags = [...new Set(params.getAll("tag").map((t) => t.trim().toLowerCase()).filter(Boolean))];
+  // Misma normalización que al guardar, para que "?tag=#Mi Etiqueta" encuentre "mi-etiqueta".
+  const tags = normalizeTags(params.getAll("tag"));
   const rawCategory = params.get("category");
-  const category = CATEGORIES.find((c) => c === rawCategory);
+  const category = FILE_CATEGORIES.find((c) => c === rawCategory);
   return { q, tags: tags.length ? tags : undefined, category };
 }
 
@@ -35,4 +32,9 @@ export function buildFilter({ q, tags, category }: DocumentFilters): Filter<Docu
   if (tags?.length) and.push({ tags: { $all: tags } });
   if (category) and.push({ category });
   return and.length ? { $and: and } : {};
+}
+
+/** Escapa una cadena para usarla literalmente dentro de una expresión regular. */
+export function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

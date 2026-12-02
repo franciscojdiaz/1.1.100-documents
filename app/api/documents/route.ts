@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server";
 import { documentsService } from "@/lib/container";
 import { parseFilters } from "@/lib/document-query";
 import { handleError, jsonError } from "@/lib/http";
-import { formatBytes, LIMITS } from "@/lib/validation";
+import { formatBytes } from "@/lib/format";
+import { LIMITS } from "@/lib/validation";
 
 /** Margen para los campos de texto y los separadores del multipart, además del propio fichero. */
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;

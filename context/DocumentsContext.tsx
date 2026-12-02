@@ -4,43 +4,31 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { apiClient } from "@/lib/api-client";
 import type { DocumentDTO, DocumentFilters, DocumentInput, FileCategory, TagCount } from "@/lib/types";
 
-export interface Toast {
-  id: number;
-  kind: "success" | "error";
-  message: string;
-}
-
-interface DocumentsState {
+interface DocumentsContextValue {
   documents: DocumentDTO[];
   tags: TagCount[];
   filters: DocumentFilters;
   loading: boolean;
   loadError: string | null;
   selected: DocumentDTO | null;
-  toasts: Toast[];
-}
-
-interface DocumentsActions {
   setQuery(q: string): void;
   toggleTag(tag: string): void;
   setCategory(category: FileCategory | undefined): void;
   clearFilters(): void;
   reload(): void;
-  select(id: string | null): void;
+  select(doc: DocumentDTO | null): void;
   upload(file: File, input: DocumentInput, onProgress: (fraction: number) => void): Promise<DocumentDTO>;
   update(id: string, input: DocumentInput): Promise<DocumentDTO>;
   remove(id: string): Promise<void>;
-  notify(kind: Toast["kind"], message: string): void;
-  dismissToast(id: number): void;
 }
 
-const DocumentsContext = createContext<(DocumentsState & DocumentsActions) | null>(null);
+const DocumentsContext = createContext<DocumentsContextValue | null>(null);
 
 const SEARCH_DEBOUNCE_MS = 250;
 
 /**
- * Estado global de la aplicación: documentos, filtros, selección y avisos.
- * Evita pasar props de componente en componente; cada componente consume solo lo que necesita con `useDocuments()`.
+ * Estado global de los documentos: listado, filtros y documento seleccionado.
+ * Evita pasar props de componente en componente; cada componente consume lo que necesita con `useDocuments()`.
  */
 export function DocumentsProvider({
   initialDocuments,
@@ -56,11 +44,10 @@ export function DocumentsProvider({
   const [filters, setFilters] = useState<DocumentFilters>({});
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  // Se guarda el documento entero (no solo el id) para que el panel no dependa de que siga en la lista filtrada.
+  const [selected, setSelected] = useState<DocumentDTO | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const isFirstRun = useRef(true);
-  const toastSeq = useRef(0);
 
   // Recarga el listado cuando cambian los filtros (con debounce para la búsqueda de texto).
   useEffect(() => {
@@ -94,22 +81,14 @@ export function DocumentsProvider({
     }
   }, []);
 
-  const notify = useCallback((kind: Toast["kind"], message: string) => {
-    const id = ++toastSeq.current;
-    setToasts((current) => [...current, { id, kind, message }]);
-    setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), kind === "error" ? 7000 : 4000);
-  }, []);
+  /** Tras un cambio se vuelve a pedir el listado con los filtros actuales, por si el documento ya no los cumple. */
+  const afterMutation = useCallback(() => {
+    setReloadKey((k) => k + 1);
+    void refreshTags();
+  }, [refreshTags]);
 
-  const value = useMemo(() => {
-    const selected = documents.find((d) => d.id === selectedId) ?? null;
-    return {
-      documents,
-      tags,
-      filters,
-      loading,
-      loadError,
-      selected,
-      toasts,
+  const actions = useMemo(
+    () => ({
       setQuery: (q: string) => setFilters((f) => ({ ...f, q })),
       toggleTag: (tag: string) =>
         setFilters((f) => {
@@ -120,30 +99,33 @@ export function DocumentsProvider({
       setCategory: (category: FileCategory | undefined) => setFilters((f) => ({ ...f, category })),
       clearFilters: () => setFilters({}),
       reload: () => setReloadKey((k) => k + 1),
-      select: setSelectedId,
+      select: setSelected,
       async upload(file: File, input: DocumentInput, onProgress: (fraction: number) => void) {
         const created = await apiClient.upload(file, input, onProgress);
-        // Se recarga con los filtros actuales en lugar de insertar a mano, por si el nuevo documento no cumple el filtro.
-        setReloadKey((k) => k + 1);
-        void refreshTags();
+        afterMutation();
         return created;
       },
       async update(id: string, input: DocumentInput) {
         const updated = await apiClient.update(id, input);
         setDocuments((current) => current.map((d) => (d.id === id ? updated : d)));
-        void refreshTags();
+        setSelected((current) => (current?.id === id ? updated : current));
+        afterMutation();
         return updated;
       },
       async remove(id: string) {
         await apiClient.remove(id);
         setDocuments((current) => current.filter((d) => d.id !== id));
-        setSelectedId((current) => (current === id ? null : current));
+        setSelected((current) => (current?.id === id ? null : current));
         void refreshTags();
       },
-      notify,
-      dismissToast: (id: number) => setToasts((current) => current.filter((t) => t.id !== id)),
-    };
-  }, [documents, tags, filters, loading, loadError, selectedId, toasts, notify, refreshTags]);
+    }),
+    [afterMutation, refreshTags],
+  );
+
+  const value = useMemo(
+    () => ({ documents, tags, filters, loading, loadError, selected, ...actions }),
+    [documents, tags, filters, loading, loadError, selected, actions],
+  );
 
   return <DocumentsContext.Provider value={value}>{children}</DocumentsContext.Provider>;
 }

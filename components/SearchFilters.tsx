@@ -16,7 +16,10 @@ export function SearchFilters() {
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
           <label htmlFor="search" className="sr-only">
             Buscar documentos
           </label>
@@ -45,10 +48,23 @@ export function SearchFilters() {
             </option>
           ))}
         </select>
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-1 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface hover:text-ink"
+          >
+            <X className="size-4" aria-hidden />
+            Quitar filtros
+          </button>
+        )}
       </div>
 
       {tags.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por etiqueta">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-labelledby="tag-filter-label">
+          <span id="tag-filter-label" className="mr-1 text-sm text-muted">
+            Etiquetas (deben coincidir todas):
+          </span>
           {tags.slice(0, 24).map(({ tag, count }) => {
             const active = activeTags.includes(tag);
             return (
@@ -58,7 +74,7 @@ export function SearchFilters() {
                 aria-pressed={active}
                 onClick={() => toggleTag(tag)}
                 className={clsx(
-                  "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-sm transition-colors",
+                  "inline-flex h-10 items-center gap-1 rounded-full border px-3 sm:h-8 text-sm transition-colors",
                   active
                     ? "border-accent bg-accent text-white"
                     : "border-line-strong bg-surface text-ink hover:border-accent hover:text-accent",
@@ -69,16 +85,6 @@ export function SearchFilters() {
               </button>
             );
           })}
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted hover:text-ink"
-            >
-              <X className="size-3.5" aria-hidden />
-              Quitar filtros
-            </button>
-          )}
         </div>
       )}
     </div>

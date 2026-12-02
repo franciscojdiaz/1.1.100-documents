@@ -51,10 +51,8 @@ test("flujo completo: subir, buscar, filtrar, ver, editar, descargar y eliminar"
   // El formulario se vacía tras la subida.
   await expect(page.locator("#title")).toHaveValue("");
 
-  // Tras subir se abre el detalle del documento nuevo; se cierra para volver a la lista.
+  // Tras subir NO se abre el detalle: así se pueden subir varios ficheros seguidos.
   const drawer = page.getByRole("dialog");
-  await expect(drawer.getByRole("heading", { name: title })).toBeVisible();
-  await drawer.getByRole("button", { name: "Cerrar detalle" }).click();
   await expect(drawer).toBeHidden();
 
   const row = page.getByRole("listitem").getByRole("button", { name: new RegExp(title) });
@@ -63,22 +61,22 @@ test("flujo completo: subir, buscar, filtrar, ver, editar, descargar y eliminar"
   // --- Buscar por el valor del metadato ---
   const search = page.getByRole("searchbox", { name: "Buscar documentos" });
   await search.fill(metaValue);
-  await expect(page.getByText("1 documento", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 documento", { exact: true }).first()).toBeVisible();
   await expect(row).toBeVisible();
 
   await search.fill(`no-existe-${suffix}`);
-  await expect(page.getByText("Ningún documento coincide")).toBeVisible();
+  await expect(page.getByText("Ningún documento coincide").first()).toBeVisible();
   await search.fill("");
   await expect(row).toBeVisible();
 
   // --- Filtrar por etiqueta ---
   const tagChip = page
-    .getByRole("group", { name: "Filtrar por etiqueta" })
+    .getByRole("group", { name: "Etiquetas (deben coincidir todas):" })
     .getByRole("button", { name: new RegExp(`^#${tag}\\b`) });
   await expect(tagChip).toHaveAttribute("aria-pressed", "false");
   await tagChip.click();
   await expect(tagChip).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("1 documento", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 documento", { exact: true }).first()).toBeVisible();
   await expect(row).toBeVisible();
 
   // --- Abrir el detalle ---

@@ -2,19 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { DocumentsRepository } from "./documents-repository";
 import type { FileStorage } from "./storage";
 import { toDTO } from "./serialize";
-import { categorize, sanitizeFileName, validateDocumentInput, validateFile } from "./validation";
+import { categorize } from "./categories";
+import { ServiceError } from "./errors";
+import { sanitizeFileName, validateDocumentInput, validateFile } from "./validation";
 import type { DocumentDTO, DocumentFilters, TagCount } from "./types";
 
-/** Error de negocio con el código HTTP que debe devolver la API. */
-export class ServiceError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 404 | 500,
-  ) {
-    super(message);
-    this.name = "ServiceError";
-  }
-}
+export { ServiceError };
 
 export interface UploadRequest {
   file: { name: string; size: number; type: string; bytes: () => Promise<Uint8Array> } | null;

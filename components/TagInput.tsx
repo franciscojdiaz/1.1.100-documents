@@ -19,6 +19,7 @@ export function TagInput({
   const [draft, setDraft] = useState("");
   const inputId = useId();
   const listId = useId();
+  const helpId = useId();
 
   function commit(text: string) {
     const next = normalizeTags([...value, ...text.split(",")]);
@@ -49,7 +50,7 @@ export function TagInput({
             <button
               type="button"
               onClick={() => onChange(value.filter((t) => t !== tag))}
-              className="grid size-6 place-items-center rounded-full hover:bg-accent/15"
+              className="grid size-8 place-items-center rounded-full hover:bg-accent/15 sm:size-6"
               aria-label={`Quitar la etiqueta ${tag}`}
             >
               <X className="size-3.5" aria-hidden />
@@ -58,6 +59,7 @@ export function TagInput({
         ))}
         <input
           id={inputId}
+          aria-describedby={helpId}
           list={suggestions.length ? listId : undefined}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -74,7 +76,7 @@ export function TagInput({
           </datalist>
         )}
       </div>
-      <p className="mt-1 text-xs text-muted">Pulsa Intro o coma para añadir cada etiqueta.</p>
+      <p id={helpId} className="mt-1 text-xs text-muted">Pulsa Intro o coma para añadir cada etiqueta.</p>
     </div>
   );
 }

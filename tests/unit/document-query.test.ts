@@ -76,3 +76,14 @@ describe("buildFilter", () => {
     expect(filter.$and[2]).toEqual({ category: "pdf" });
   });
 });
+
+describe("parseFilters — normalización de etiquetas", () => {
+  it("normaliza las etiquetas igual que al guardarlas ('#', mayúsculas, espacios)", () => {
+    const params = new URLSearchParams([
+      ["tag", "#Mi Etiqueta"],
+      ["tag", "mi-etiqueta"],
+      ["tag", "  URGENTE "],
+    ]);
+    expect(parseFilters(params).tags).toEqual(["mi-etiqueta", "urgente"]);
+  });
+});

@@ -7,16 +7,18 @@ export interface MetadataEntry {
 }
 
 /** Familia de fichero, derivada del tipo MIME y la extensión. Solo se usa para la presentación y los filtros. */
-export type FileCategory =
-  | "pdf"
-  | "image"
-  | "video"
-  | "audio"
-  | "text"
-  | "spreadsheet"
-  | "presentation"
-  | "archive"
-  | "other";
+export const FILE_CATEGORIES = [
+  "pdf",
+  "text",
+  "spreadsheet",
+  "presentation",
+  "image",
+  "video",
+  "audio",
+  "archive",
+  "other",
+] as const;
+export type FileCategory = (typeof FILE_CATEGORIES)[number];
 
 /** Documento tal y como se guarda en MongoDB (colección `documents`). */
 export interface DocumentRecord {

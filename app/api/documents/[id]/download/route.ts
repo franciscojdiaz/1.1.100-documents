@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { documentsService } from "@/lib/container";
-import { handleError } from "@/lib/http";
-import { contentDisposition, isSafeInlineType } from "@/lib/validation";
+import { isSafeInlineType } from "@/lib/categories";
+import { contentDisposition, handleError } from "@/lib/http";
 
 /**
  * GET /api/documents/:id/download[?inline=1]

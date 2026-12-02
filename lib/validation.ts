@@ -1,4 +1,5 @@
-import type { DocumentInput, FileCategory, MetadataEntry, Result } from "./types";
+import { formatBytes } from "./format";
+import type { DocumentInput, MetadataEntry, Result } from "./types";
 
 export const LIMITS = {
   maxFileBytes: 100 * 1024 * 1024,
@@ -88,64 +89,4 @@ export function sanitizeFileName(name: string): string {
     .replace(/-+/g, "-")
     .replace(/^[-.]+|-+$/g, "");
   return clean.slice(-120) || "fichero";
-}
-
-/** Extensión en minúsculas sin punto, o cadena vacía. */
-export function fileExtension(name: string): string {
-  const match = /\.([a-z0-9]{1,8})$/i.exec(name);
-  return match ? match[1].toLowerCase() : "";
-}
-
-const EXTENSION_CATEGORIES: Record<string, FileCategory> = {
-  pdf: "pdf",
-  doc: "text", docx: "text", txt: "text", md: "text", rtf: "text", odt: "text", json: "text", csv: "spreadsheet",
-  xls: "spreadsheet", xlsx: "spreadsheet", ods: "spreadsheet",
-  ppt: "presentation", pptx: "presentation", odp: "presentation", key: "presentation",
-  zip: "archive", rar: "archive", "7z": "archive", tar: "archive", gz: "archive",
-};
-
-/** Deduce la familia del fichero a partir del tipo MIME y, si no basta, de la extensión. */
-export function categorize(contentType: string, fileName: string): FileCategory {
-  const type = contentType.toLowerCase();
-  if (type === "application/pdf") return "pdf";
-  if (type.startsWith("image/")) return "image";
-  if (type.startsWith("video/")) return "video";
-  if (type.startsWith("audio/")) return "audio";
-  return EXTENSION_CATEGORIES[fileExtension(fileName)] ?? (type.startsWith("text/") ? "text" : "other");
-}
-
-/** Tamaño legible en unidades binarias (KB = 1024 bytes), con formato español. */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toLocaleString("es-ES", { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`;
-}
-
-/** Escapa una cadena para usarla literalmente dentro de una expresión regular. */
-export function escapeRegex(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Cabecera Content-Disposition compatible con nombres no ASCII (RFC 6266 / RFC 5987). */
-export function contentDisposition(fileName: string, inline = false): string {
-  const fallback = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return `${inline ? "inline" : "attachment"}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
-}
-
-/**
- * Tipos que el navegador puede mostrar sin riesgo. HTML, SVG o XML quedan fuera a propósito:
- * servidos "inline" desde nuestro dominio podrían ejecutar scripts (XSS almacenado).
- */
-export function isSafeInlineType(contentType: string): boolean {
-  const type = contentType.toLowerCase().split(";")[0].trim();
-  if (type === "application/pdf" || type === "text/plain") return true;
-  if (type === "image/svg+xml") return false;
-  return /^(image|video|audio)\//.test(type);
 }

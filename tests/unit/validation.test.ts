@@ -1,10 +1,8 @@
+import { categorize, fileExtension, isSafeInlineType } from "@/lib/categories";
+import { escapeRegex } from "@/lib/document-query";
+import { formatBytes } from "@/lib/format";
+import { contentDisposition } from "@/lib/http";
 import {
-  categorize,
-  contentDisposition,
-  escapeRegex,
-  fileExtension,
-  formatBytes,
-  isSafeInlineType,
   LIMITS,
   normalizeMetadata,
   normalizeTags,

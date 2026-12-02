@@ -19,7 +19,7 @@
   --color-cat-pdf: #c2410c;
   --color-cat-image: #7c3aed;
   --color-cat-video: #b45309;
-  --color-cat-audio: #047857;
+  --color-cat-audio: #0e7490;
   --color-cat-text: #334155;
   --color-cat-spreadsheet: #15803d;
   --color-cat-presentation: #be185d;
@@ -55,6 +55,10 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+body:has(dialog[open]) {
+  overflow: hidden;
 }
 
 dialog::backdrop {
